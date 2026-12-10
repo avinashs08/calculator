@@ -2,88 +2,63 @@
 pipeline {
     agent any
 
-    tools {
-        jdk 'JDK25'
-        maven 'Maven3'
-    }
-
     environment {
-        DOCKER_IMAGE = 'avinashs08/calculator'
-        IMAGE_TAG = 'v1'
+        DOCKER_IMAGE = 'avinashs08/calculator:v1'
+        DOCKER_CREDENTIALS = 'dockerhub-credentials'
     }
 
     stages {
 
-        // Stage 1: Checkout code from GitHub
         stage('Checkout') {
             steps {
-                git branch: 'main',
-                    url: 'https://github.com/avinashs08/calculator.git'
+                checkout scm
             }
         }
 
-        // Stage 2: Compile Java code
-        stage('Compile') {
+        stage('Maven Build') {
             steps {
-                bat 'mvn clean compile'
+                bat 'mvn -B clean package'
             }
         }
 
-        // Stage 3: Execute JUnit test cases
-        stage('Test') {
-            steps {
-                bat 'mvn test'
-            }
-        }
-
-        // Stage 4: Generate JAR file
-        stage('Package') {
-            steps {
-                bat 'mvn package'
-            }
-        }
-
-        // Stage 5: Build Docker image
         stage('Docker Build') {
             steps {
-                bat 'docker build -t %DOCKER_IMAGE%:%IMAGE_TAG% .'
+                bat 'docker build -t %DOCKER_IMAGE% .'
             }
         }
 
-        // Stage 6: Login to Docker Hub
         stage('Docker Login') {
             steps {
                 withCredentials([
                     usernamePassword(
                         credentialsId: 'dockerhub-credentials',
-                        usernameVariable: 'DOCKER_USER',
-                        passwordVariable: 'DOCKER_PASS'
+                        usernameVariable: 'avinashs08',
+                        passwordVariable: 'dckr_pat_m2jHtVZFuDh4GjKYvmaVSnjodhs'
                     )
                 ]) {
-                    bat 'docker login -u %DOCKER_USER% --password-stdin'
+                    bat 'echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin'
                 }
             }
         }
 
-        // Stage 7: Push Docker image
         stage('Docker Push') {
             steps {
-                bat 'docker push %DOCKER_IMAGE%:%IMAGE_TAG%'
+                bat 'docker push %DOCKER_IMAGE%'
             }
         }
     }
 
     post {
+        always {
+            bat 'docker logout || exit /b 0'
+        }
+
         success {
-            echo 'SUCCESS: Calculator image pushed to Docker Hub!'
+            echo 'Build and Docker image push completed successfully!'
         }
 
         failure {
-            echo 'FAILED: Please check Jenkins Console Output.'
-        }
-
-        always {
-            bat 'docker logout'
+            echo 'Pipeline failed. Check the Jenkins console output.'
         }
     }
 }
